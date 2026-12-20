@@ -1,0 +1,30 @@
+name: Consolidate Forage tasks
+on: push
+permissions:
+  contents: write
+jobs:
+  merge:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import original Git objects and verify subtrees
+        run: |
+          set -euo pipefail
+          parents=(-p HEAD)
+          refs=(HEAD:refs/heads/main)
+          git rm .github/workflows/import.yml
+          for i in 1 2 3; do
+            git fetch --no-tags https://github.com/wyuchen1217/forage-jpmc-swe-task-$i.git "refs/heads/*:refs/remotes/task-$i/*" "refs/tags/*:refs/tags/task-$i/*"
+            git read-tree --prefix=task-$i/ refs/remotes/task-$i/main
+            parents+=(-p refs/remotes/task-$i/main)
+            refs+=("refs/remotes/task-$i/model-answer:refs/heads/task-$i/model-answer")
+          done
+          tree=$(git write-tree)
+          for i in 1 2 3; do
+            test "$(git rev-parse "$tree:task-$i")" = "$(git rev-parse "refs/remotes/task-$i/main^{tree}")"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git reset --soft "$(git commit-tree "$tree" "${parents[@]}" -m 'Merge three Forage projects into individual task directories')"
+          git push --atomic origin "${refs[@]}" --tags
